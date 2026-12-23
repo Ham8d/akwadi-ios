@@ -7,6 +7,7 @@ final class AkwadiStore: ObservableObject {
     @Published private(set) var sections: [CodeSection] = []
     @Published var selectedSectionId: UUID
     @Published private(set) var totalCopiedCount: Int = 0
+    @Published private(set) var copiedHistory: [CopiedHistoryItem] = []
     @Published private(set) var lastRemoved: RemovedCode?
     @Published var toastMessage: String?
 
@@ -148,6 +149,7 @@ final class AkwadiStore: ObservableObject {
             return
         }
 
+        let section = sections[sectionIndex]
         UIPasteboard.general.string = item.value
 
         let generator = UINotificationFeedbackGenerator()
@@ -155,19 +157,43 @@ final class AkwadiStore: ObservableObject {
 
         sections[sectionIndex].items.remove(at: itemIndex)
         totalCopiedCount += 1
+
+        let historyEntry = CopiedHistoryItem(
+            value: item.value,
+            sectionId: section.id,
+            sectionName: section.name,
+            sectionIcon: section.icon,
+            sectionColor: section.color
+        )
+        copiedHistory.insert(historyEntry, at: 0)
         save()
 
-        lastRemoved = RemovedCode(item: item, sectionId: sectionId, index: itemIndex)
-        showToast(message: "تم نسخ الكود وحذفه", allowUndo: true)
+        lastRemoved = RemovedCode(
+            item: item,
+            sectionId: sectionId,
+            index: itemIndex,
+            historyItemId: historyEntry.id
+        )
+        showToast(message: "تم النسخ والحفظ في السجل", allowUndo: true)
     }
 
-    func copyOnly(_ item: CodeItem) {
+    func copyOnly(_ item: CodeItem, in sectionId: UUID) {
         UIPasteboard.general.string = item.value
 
         let generator = UIImpactFeedbackGenerator(style: .medium)
         generator.impactOccurred()
 
         totalCopiedCount += 1
+        if let section = sections.first(where: { $0.id == sectionId }) {
+            let historyEntry = CopiedHistoryItem(
+                value: item.value,
+                sectionId: section.id,
+                sectionName: section.name,
+                sectionIcon: section.icon,
+                sectionColor: section.color
+            )
+            copiedHistory.insert(historyEntry, at: 0)
+        }
         save()
         showToast(message: "تم نسخ الكود بدون حذف", allowUndo: false)
     }
@@ -181,7 +207,12 @@ final class AkwadiStore: ObservableObject {
         sections[sectionIndex].items.remove(at: itemIndex)
         save()
 
-        lastRemoved = RemovedCode(item: item, sectionId: sectionId, index: itemIndex)
+        lastRemoved = RemovedCode(
+            item: item,
+            sectionId: sectionId,
+            index: itemIndex,
+            historyItemId: nil
+        )
         showToast(message: "تم حذف الكود", allowUndo: true)
     }
 
@@ -209,6 +240,13 @@ final class AkwadiStore: ObservableObject {
 
         let safeIndex = min(removed.index, sections[sectionIndex].items.count)
         sections[sectionIndex].items.insert(removed.item, at: safeIndex)
+
+        if let historyId = removed.historyItemId,
+           let historyIndex = copiedHistory.firstIndex(where: { $0.id == historyId }) {
+            copiedHistory.remove(at: historyIndex)
+            totalCopiedCount = max(0, totalCopiedCount - 1)
+        }
+
         selectedSectionId = removed.sectionId
         save()
 
@@ -217,6 +255,63 @@ final class AkwadiStore: ObservableObject {
 
         let generator = UIImpactFeedbackGenerator(style: .light)
         generator.impactOccurred()
+    }
+
+    // MARK: - Copied History Operations
+
+    func recopyFromHistory(_ entry: CopiedHistoryItem) {
+        UIPasteboard.general.string = entry.value
+
+        let generator = UIImpactFeedbackGenerator(style: .medium)
+        generator.impactOccurred()
+
+        showToast(message: "تم نسخ الكود مرة أخرى", allowUndo: false)
+    }
+
+    func copyAllHistory(_ entries: [CopiedHistoryItem]) {
+        guard !entries.isEmpty else { return }
+        let combined = entries.map { $0.value }.joined(separator: "\n")
+        UIPasteboard.general.string = combined
+
+        let generator = UINotificationFeedbackGenerator()
+        generator.notificationOccurred(.success)
+
+        showToast(message: "تم نسخ \(entries.count) كود من السجل", allowUndo: false)
+    }
+
+    func restoreFromHistory(_ entry: CopiedHistoryItem) {
+        let targetIndex: Int
+        if let originalIndex = sections.firstIndex(where: { $0.id == entry.sectionId }) {
+            targetIndex = originalIndex
+        } else if let activeIndex = sections.firstIndex(where: { $0.id == selectedSectionId }) {
+            targetIndex = activeIndex
+        } else {
+            targetIndex = 0
+        }
+
+        sections[targetIndex].items.insert(CodeItem(value: entry.value), at: 0)
+        if let historyIndex = copiedHistory.firstIndex(of: entry) {
+            copiedHistory.remove(at: historyIndex)
+        }
+        selectedSectionId = sections[targetIndex].id
+        save()
+
+        let generator = UIImpactFeedbackGenerator(style: .light)
+        generator.impactOccurred()
+
+        showToast(message: "تمت الاستعادة إلى «\(sections[targetIndex].name)»", allowUndo: false)
+    }
+
+    func deleteHistoryItem(_ entry: CopiedHistoryItem) {
+        guard let index = copiedHistory.firstIndex(of: entry) else { return }
+        copiedHistory.remove(at: index)
+        save()
+    }
+
+    func clearHistory() {
+        copiedHistory.removeAll()
+        save()
+        showToast(message: "تم مسح سجل المنسوخات", allowUndo: false)
     }
 
     // MARK: - Toast & Persistence
@@ -249,7 +344,8 @@ final class AkwadiStore: ObservableObject {
         let state = PersistedState(
             sections: sections,
             selectedSectionId: selectedSectionId,
-            totalCopiedCount: totalCopiedCount
+            totalCopiedCount: totalCopiedCount,
+            copiedHistory: copiedHistory
         )
         guard let data = try? JSONEncoder().encode(state) else { return }
         UserDefaults.standard.set(data, forKey: storageKey)
@@ -263,6 +359,7 @@ final class AkwadiStore: ObservableObject {
         }
         sections = decoded.sections
         totalCopiedCount = decoded.totalCopiedCount
+        copiedHistory = decoded.copiedHistory
         if let savedId = decoded.selectedSectionId,
            sections.contains(where: { $0.id == savedId }) {
             selectedSectionId = savedId

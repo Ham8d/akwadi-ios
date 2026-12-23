@@ -5,6 +5,7 @@ struct ManageSectionsSheet: View {
     @Environment(\.dismiss) private var dismiss
 
     @State private var showingCreateSheet = false
+    @State private var showingHistorySheet = false
     @State private var editingSection: CodeSection?
     @State private var sectionPendingDelete: CodeSection?
 
@@ -41,14 +42,40 @@ struct ManageSectionsSheet: View {
                             color: .indigo
                         )
 
-                        statTile(
-                            title: "تم نسخها",
-                            value: "\(store.totalCopiedCount)",
-                            icon: "checkmark.circle.fill",
-                            color: .green
-                        )
+                        Button {
+                            showingHistorySheet = true
+                        } label: {
+                            statTile(
+                                title: "سجل المنسوخات",
+                                value: "\(store.copiedHistory.count)",
+                                icon: "clock.arrow.circlepath",
+                                color: .green
+                            )
+                        }
+                        .buttonStyle(.plain)
                     }
                     .listRowInsets(EdgeInsets(top: 8, leading: 12, bottom: 8, trailing: 12))
+
+                    Button {
+                        showingHistorySheet = true
+                    } label: {
+                        HStack {
+                            Label("فتح سجل الأكواد المنسوخة", systemImage: "clock.arrow.circlepath")
+                                .font(.subheadline.weight(.semibold))
+                                .foregroundColor(.primary)
+                            Spacer()
+                            Text("\(store.copiedHistory.count)")
+                                .font(.caption.weight(.bold))
+                                .foregroundColor(.green)
+                                .padding(.horizontal, 8)
+                                .padding(.vertical, 3)
+                                .background(Color.green.opacity(0.14))
+                                .clipShape(Capsule())
+                            Image(systemName: "chevron.left")
+                                .font(.caption.weight(.semibold))
+                                .foregroundColor(.secondary)
+                        }
+                    }
                 }
 
                 Section {
@@ -143,6 +170,11 @@ struct ManageSectionsSheet: View {
             }
             .sheet(isPresented: $showingCreateSheet) {
                 SectionEditorSheet(sectionToEdit: nil)
+                    .environmentObject(store)
+                    .environment(\.layoutDirection, .rightToLeft)
+            }
+            .sheet(isPresented: $showingHistorySheet) {
+                CopiedHistorySheet()
                     .environmentObject(store)
                     .environment(\.layoutDirection, .rightToLeft)
             }

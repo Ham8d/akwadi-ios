@@ -7,6 +7,7 @@ struct ContentView: View {
     @State private var showingAddSheet = false
     @State private var showingCreateSectionSheet = false
     @State private var showingManageSectionsSheet = false
+    @State private var showingHistorySheet = false
     @State private var editingSection: CodeSection?
     @State private var sectionPendingClear: CodeSection?
     @State private var sectionPendingDelete: CodeSection?
@@ -53,13 +54,32 @@ struct ContentView: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .navigationBarLeading) {
-                    Button {
-                        showingManageSectionsSheet = true
-                    } label: {
-                        Image(systemName: "square.grid.2x2")
-                            .font(.body.weight(.semibold))
+                    HStack(spacing: 12) {
+                        Button {
+                            showingManageSectionsSheet = true
+                        } label: {
+                            Image(systemName: "square.grid.2x2")
+                                .font(.body.weight(.semibold))
+                        }
+                        .accessibilityLabel("إدارة الأقسام")
+
+                        Button {
+                            showingHistorySheet = true
+                        } label: {
+                            ZStack(alignment: .topTrailing) {
+                                Image(systemName: "clock.arrow.circlepath")
+                                    .font(.body.weight(.semibold))
+
+                                if !store.copiedHistory.isEmpty {
+                                    Circle()
+                                        .fill(Color.accentColor)
+                                        .frame(width: 8, height: 8)
+                                        .offset(x: 3, y: -3)
+                                }
+                            }
+                        }
+                        .accessibilityLabel("سجل المنسوخات")
                     }
-                    .accessibilityLabel("إدارة الأقسام")
                 }
 
                 ToolbarItem(placement: .principal) {
@@ -103,6 +123,11 @@ struct ContentView: View {
             }
             .sheet(isPresented: $showingManageSectionsSheet) {
                 ManageSectionsSheet()
+                    .environmentObject(store)
+                    .environment(\.layoutDirection, .rightToLeft)
+            }
+            .sheet(isPresented: $showingHistorySheet) {
+                CopiedHistorySheet()
                     .environmentObject(store)
                     .environment(\.layoutDirection, .rightToLeft)
             }
@@ -306,7 +331,7 @@ struct ContentView: View {
                                     }
                                 },
                                 onCopyOnly: {
-                                    store.copyOnly(entry.element)
+                                    store.copyOnly(entry.element, in: currentSection.id)
                                 },
                                 onMoveToSection: { targetId in
                                     withAnimation(.spring(response: 0.3, dampingFraction: 0.85)) {
@@ -346,12 +371,12 @@ struct ContentView: View {
                     .foregroundColor(currentSection.color.color)
             }
 
-            VStack(alignment: .leading, spacing: 3) {
+            VStack(alignment: .leading, spacing: 4) {
                 Text(currentSection.name)
                     .font(.headline.weight(.bold))
                     .lineLimit(1)
 
-                HStack(spacing: 10) {
+                HStack(spacing: 8) {
                     Text("المتبقي: \(currentSection.items.count)")
                         .font(.caption.weight(.semibold))
                         .foregroundColor(currentSection.color.color)
@@ -360,9 +385,18 @@ struct ContentView: View {
                         .font(.caption)
                         .foregroundColor(.secondary)
 
-                    Text("تم النسخ: \(store.totalCopiedCount)")
-                        .font(.caption)
+                    Button {
+                        showingHistorySheet = true
+                    } label: {
+                        HStack(spacing: 4) {
+                            Image(systemName: "clock.arrow.circlepath")
+                                .font(.caption2.weight(.bold))
+                            Text("سجل المنسوخات: \(store.copiedHistory.count)")
+                                .font(.caption.weight(.semibold))
+                        }
                         .foregroundColor(.secondary)
+                    }
+                    .buttonStyle(.plain)
                 }
             }
 
@@ -373,6 +407,12 @@ struct ContentView: View {
                     showingAddSheet = true
                 } label: {
                     Label("إضافة أكواد للقسم", systemImage: "plus.circle")
+                }
+
+                Button {
+                    showingHistorySheet = true
+                } label: {
+                    Label("سجل المنسوخات (\(store.copiedHistory.count))", systemImage: "clock.arrow.circlepath")
                 }
 
                 Button {
@@ -452,7 +492,7 @@ struct ContentView: View {
                 Text("قسم «\(currentSection.name)» فارغ")
                     .font(.title3.weight(.bold))
 
-                Text("ألصق قائمة الأكواد ليتم وضع كل كود في خانة مستقلة.\nوبمجرد نسخ أي كود يُحذف تلقائياً من القائمة.")
+                Text("ألصق قائمة الأكواد ليتم وضع كل كود في خانة مستقلة.\nوبمجرد نسخ أي كود يُحذف تلقائياً ويُحفظ في سجل المنسوخات.")
                     .font(.subheadline)
                     .foregroundColor(.secondary)
                     .multilineTextAlignment(.center)
@@ -473,13 +513,27 @@ struct ContentView: View {
                         .shadow(color: currentSection.color.color.opacity(0.28), radius: 8, x: 0, y: 4)
                 }
 
+                if !store.copiedHistory.isEmpty {
+                    Button {
+                        showingHistorySheet = true
+                    } label: {
+                        Label("سجل المنسوخات (\(store.copiedHistory.count))", systemImage: "clock.arrow.circlepath")
+                            .font(.subheadline.weight(.semibold))
+                            .foregroundColor(.primary)
+                            .padding(.horizontal, 18)
+                            .padding(.vertical, 10)
+                            .background(Color(.secondarySystemGroupedBackground))
+                            .clipShape(Capsule())
+                    }
+                }
+
                 Button {
                     showingCreateSectionSheet = true
                 } label: {
                     Label("إنشاء قسم جديد", systemImage: "folder.badge.plus")
                         .font(.subheadline.weight(.semibold))
                         .foregroundColor(currentSection.color.color)
-                        .padding(.vertical, 6)
+                        .padding(.vertical, 4)
                 }
             }
             .padding(.top, 4)
