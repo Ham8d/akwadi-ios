@@ -1,0 +1,46 @@
+workflows:
+  ios-unsigned-ipa:
+    name: Build Akwadi IPA (Unsigned)
+    max_build_duration: 30
+    instance_type: mac_mini_m2
+    environment:
+      xcode: latest
+    scripts:
+      - name: Install XcodeGen
+        script: |
+          if ! command -v xcodegen >/dev/null 2>&1; then
+            HOMEBREW_NO_AUTO_UPDATE=1 brew install xcodegen
+          fi
+      - name: Generate Xcode Project
+        script: |
+          xcodegen generate
+      - name: Build iOS App
+        script: |
+          set -o pipefail
+          xcodebuild \
+            -project Akwadi.xcodeproj \
+            -scheme Akwadi \
+            -configuration Release \
+            -sdk iphoneos \
+            -derivedDataPath build/DerivedData \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" \
+            DEVELOPMENT_TEAM="" \
+            build
+      - name: Package IPA
+        script: |
+          set -e
+          APP_PATH="build/DerivedData/Build/Products/Release-iphoneos/Akwadi.app"
+          if [ ! -d "$APP_PATH" ]; then
+            echo "Error: Akwadi.app not found at $APP_PATH"
+            exit 1
+          fi
+          rm -rf build/ipa build/Akwadi.ipa
+          mkdir -p build/ipa/Payload
+          cp -r "$APP_PATH" build/ipa/Payload/
+          cd build/ipa
+          zip -r -y ../Akwadi.ipa Payload
+          ls -lh ../Akwadi.ipa
+    artifacts:
+      - build/Akwadi.ipa
