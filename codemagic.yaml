@@ -36,11 +36,12 @@ workflows:
             echo "Error: Akwadi.app not found at $APP_PATH"
             exit 1
           fi
-          rm -rf build/ipa build/Akwadi.ipa
+          rm -rf build/ipa build/Akwadi.ipa build/Akwadi-IPA.zip
           mkdir -p build/ipa/Payload
           cp -r "$APP_PATH" build/ipa/Payload/
-          cd build/ipa
-          zip -r -y ../Akwadi.ipa Payload
-          ls -lh ../Akwadi.ipa
+          (cd build/ipa && zip -r -y ../Akwadi.ipa Payload)
+          (cd build && zip -0 Akwadi-IPA.zip Akwadi.ipa)
+          ls -lh build/Akwadi.ipa build/Akwadi-IPA.zip
     artifacts:
       - build/Akwadi.ipa
+      - build/Akwadi-IPA.zip
